@@ -1,0 +1,101 @@
+@startuml
+' c4plantuml-state: target
+' c4plantuml-scope: контейнеры системы «Александрит», трейсинг и автоматические оповещения
+' c4plantuml-evidence: task.md:201-213,Архитектурное решение по трейсингу.md,tracing-alerting-solution.drawio
+' C4 view type: container (смешанная пояснительная схема)
+' C4-PlantUML include недоступен в используемом рендерере, поэтому применён базовый PlantUML.
+
+title Архитектурное решение по трейсингу и оповещениям
+top to bottom direction
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ArrowColor #666666
+skinparam ArrowThickness 1
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BackgroundColor #DAE8FC
+  BorderColor #6C8EBF
+  FontColor #000000
+}
+skinparam database {
+  BackgroundColor #DAE8FC
+  BorderColor #6C8EBF
+  FontColor #000000
+}
+skinparam queue {
+  BackgroundColor #DAE8FC
+  BorderColor #6C8EBF
+  FontColor #000000
+}
+
+actor "Customer" as customer
+actor "Seller" as seller
+actor "API user" as api_user
+actor "Operator" as operator
+
+package "Jewerly Store System" as jewelry_store {
+  rectangle "Internet Shop\n[Vue, TypeScript, Three.js]" as internet_shop
+  rectangle "Shop API\n[Spring Boot, OpenTelemetry SDK]" as shop_api
+  database "Shop DB\n[PostgreSQL]" as shop_db
+
+  rectangle "CRM\n[Vue, TypeScript]" as crm
+  rectangle "CRM API\n[Spring Boot, OpenTelemetry SDK]" as crm_api
+
+  rectangle "MES\n[React, TypeScript]" as mes
+  rectangle "MES API\n[C#, OpenTelemetry SDK]" as mes_api
+  database "MES DB\n[PostgreSQL]" as mes_db
+
+  queue "Messages Queue\n[RabbitMQ]" as messages_queue
+  rectangle "3d files storage\n[S3-based storage]" as files_storage
+}
+
+rectangle "OpenTelemetry Collector" as otel_collector #F8CECC
+database "Jaeger" as jaeger #F8CECC
+actor "Поддержка" as support #F8CECC
+actor "Разработка" as development #F8CECC
+
+rectangle "Order Flow Watcher" as order_flow_watcher #D5E8D4
+rectangle "Alertmanager" as alertmanager #D5E8D4
+
+customer --> internet_shop
+seller --> crm
+api_user --> mes_api
+operator --> mes
+
+internet_shop --> shop_api
+shop_api --> shop_db
+shop_api --> files_storage : uploads files
+crm --> crm_api
+crm_api --> shop_db
+crm_api --> messages_queue
+mes --> mes_api
+mes_api --> messages_queue
+mes_api --> files_storage
+mes_api --> mes_db
+files_storage --> crm_api
+
+shop_api -[#B85450,thickness=2]-> otel_collector : traces
+crm_api -[#B85450,thickness=2]-> otel_collector : traces
+mes_api -[#B85450,thickness=2]-> otel_collector : traces
+crm_api -[#B85450,thickness=2]-> messages_queue : traceparent
+mes_api -[#B85450,thickness=2]-> messages_queue : traceparent
+shop_api -[#B85450,thickness=2]-> files_storage : client span
+mes_api -[#B85450,thickness=2]-> files_storage : client span
+otel_collector -[#B85450,thickness=2]-> jaeger : traces
+support -[#B85450,thickness=2]-> jaeger : просмотр трассировок
+development -[#B85450,thickness=2]-> jaeger : просмотр трассировок
+
+jaeger -[#82B366,thickness=2]-> order_flow_watcher : проверка правил
+order_flow_watcher -[#82B366,thickness=2]-> alertmanager : зависший заказ
+alertmanager -[#82B366,thickness=2]-> support : уведомление
+
+legend right
+  |= Обозначение |= Смысл |
+  |<#DAE8FC> синий | существующий элемент |
+  |<#F8CECC> красный | новый элемент или связь трейсинга |
+  |<#D5E8D4> зелёный | новый элемент или связь оповещений |
+endlegend
+
+@enduml

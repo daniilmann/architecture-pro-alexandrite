@@ -1,0 +1,46 @@
+@startuml
+' plantuml-state: target
+' plantuml-scope: получение списка заказов MES с кешированием и изменение статуса заказа
+' plantuml-evidence: последовательность, предоставленная пользователем в задании
+
+title Работа со списком заказов и изменение статуса в MES
+
+actor "Оператор" as operator
+participant "MES UI" as mes_ui
+participant "MES API" as mes_api
+participant "Redis" as redis
+database "MES DB" as mes_db
+
+operator -> mes_ui : Открывает список заказов
+mes_ui -> mes_api : GET /orders?status=MANUFACTURING_APPROVED&page=1
+mes_api -> redis : Читать список по ключу запроса
+alt Redis доступен
+    alt Есть кеш
+        redis --> mes_api : Список заказов
+        mes_api --> mes_ui : Список заказов
+    else Нет кеша
+        redis --> mes_api : Нет данных
+        mes_api -> mes_db : Читать заказы по статусу и дате
+        mes_db --> mes_api : Список заказов
+        mes_api -> redis : Сохранить список на 30 секунд
+        mes_api --> mes_ui : Список заказов
+    end
+else Redis недоступен
+    redis --> mes_api : Ошибка
+    mes_api -> mes_db : Читать заказы по статусу и дате
+    mes_db --> mes_api : Список заказов
+    mes_api --> mes_ui : Список заказов
+end
+
+operator -> mes_ui : Меняет статус заказа
+mes_ui -> mes_api : PATCH /orders/{id}/status
+mes_api -> mes_db : Обновить статус where id и старый статус
+alt Статус изменён
+    mes_db --> mes_api : Успешно
+    mes_api --> mes_ui : Статус изменён
+else Заказ уже изменён
+    mes_db --> mes_api : 0 строк изменено
+    mes_api --> mes_ui : Конфликт, обновить список
+end
+
+@enduml
